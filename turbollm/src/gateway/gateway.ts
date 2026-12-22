@@ -1313,6 +1313,11 @@ export async function gatewayV1Handler(c: Context, d: Deps, opts: GatewayV1Optio
       // Body already parsed above for routing. Apply token cap if set.
       if (parsedBody && maxLimit > 0) {
         parsedBody.max_tokens = clampMaxTokens(parsedBody.max_tokens as number | undefined, maxLimit)
+        // llama-server reads n_predict, then max_completion_tokens, before max_tokens (vLLM too reads
+        // max_completion_tokens first), so a client's own value under either name would run past the cap.
+        for (const key of ['max_completion_tokens', 'n_predict']) {
+          if (parsedBody[key] != null) parsedBody[key] = clampMaxTokens(parsedBody[key] as number, maxLimit)
+        }
       }
       // LiteRT-LM only reads `max_completion_tokens` (see applyEngineTokenLimit). The local engine's
       // kind says nothing about a Turbo Link host's engine, which shapes the request itself.
