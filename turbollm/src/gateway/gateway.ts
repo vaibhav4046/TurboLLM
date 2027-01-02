@@ -1050,6 +1050,73 @@ function relayedHeaders(res: Response): Headers {
   return headers
 }
 
+/** GET /v1/models: synthesise the list from the local library (not just the loaded model),
+ *  regardless of whether an engine is running — real key entries for OpenAI-style
+ *  consumers. The `claude-<key>` alias (whose id passes Claude Code's
+ *  discovery filter — it keeps only claude* and anthropic* ids — and which /v1/messages
+ *  strips back to the real key before routing) is only added when gateway.autoSwap is
+ *  on: picking a model from Claude Code's /model always requires a swap, so advertising
+ *  it while auto-swap is off would let the user pick a model that silently never loads.
+ *  A text classification model (Jev or Laya) is marked `kind: "jev"` / `kind: "laya"` with
+ *  `task: "text-classification"` and gets no alias: it never chats, so Claude Code can't use it.
+ *  A model the selected engine is not expected to run is left out, as the Models screen and the pickers leave it out
+ *  (registry.ts unlistedForLoading), unless Settings shows every engine's models or the model is running (route()
+ *  serves a running model before any check). Listed, with its alias, it was a pick the auto-swap refuses with a
+ *  permanent 503: a .litertlm model under llama.cpp in Claude Code's /model failed every turn. */
+function listedModels(d: Deps): Array<Record<string, unknown>> {
+  const cfg = d.store.read()
+  const autoSwap = cfg.gateway.autoSwap
+  const unlisted = unlistedForLoading(cfg.showAllEngineModels, d.registry)
+  const running = d.modelRouter.loadedModelKeys()
+  const listed = d.scanner.list().models.filter((m) => running.has(m.key) || running.has(m.path) || !unlisted(m))
+  const data: Array<Record<string, unknown>> = listed.flatMap((m) => [
+    { id: m.key, object: 'model', owned_by: 'turbollm', ...textClassifierListing(m) },
+    ...(autoSwap && !isTextClassifier(m) ? [{ id: `claude-${m.key}`, object: 'model', display_name: `${m.name} — TurboLLM` }] : []),
+  ])
+  // Turbo Link (ADR-376 §1 decision 7): every model on every ONLINE linked host, under
+  // its qualified `<machine>/<model>` id — the exact id ModelRouter.resolveRemote routes
+  // on. Local ids above are untouched and stay bare; the qualifier is the only signal
+  // that a request is remote, so there is no migration and nothing is renamed.
+  //
+  // `RemoteCatalog.models()` is what makes "an offline link contributes nothing" true:
+  // it re-reads each link's LIVE status on every call, so a machine that dropped stops
+  // being advertised immediately rather than at the next poll. A listed-but-unusable
+  // model is worse than an absent one — the user picks it and every prompt 503s.
+  //
+  // Deliberately NOT gated on `autoSwap`: that gate exists because picking a local model
+  // from a harness's picker always costs a local swap. A remote model costs none — it
+  // runs on the other machine — so the user's local auto-swap preference has no bearing
+  // on whether it can be offered.
+  for (const row of d.remoteCatalog?.models() ?? []) {
+    data.push({
+      id: formatRemoteId(row.machine, row.model.key),
+      object: 'model',
+      owned_by: 'turbollm-link',
+      display_name: `${row.model.name} — ${row.machine}`,
+    })
+  }
+  return data
+}
+
+const MODEL_PATH = '/v1/models/'
+
+/** The listed model with that id, or a 404 in the error shape of the SDK that asks. The id is the rest of the path: one
+ *  on a linked machine holds a slash, which a client may or may not have escaped. */
+function oneModel(c: Context, d: Deps, escapedId: string): Response {
+  let id = escapedId
+  try {
+    id = decodeURIComponent(escapedId)
+  } catch {
+    // A stray % is no escape: the id is looked up, and named in the error, as it was sent.
+  }
+  const model = listedModels(d).find((m) => m.id === id)
+  if (model) return c.json(model)
+  const message = `The model '${id}' does not exist.`
+  return c.req.header('anthropic-version')
+    ? c.json({ type: 'error', error: { type: 'not_found_error', message } }, 404)
+    : c.json({ error: { message, type: 'invalid_request_error', param: 'model', code: 'model_not_found' } }, 404)
+}
+
 /** The whole /v1/* surface: GET /v1/models synthesis, POST /v1/chat/completions (body
  *  rewrite, auto-swap routing, engine gate, usage accounting), and plain pass-through for
  *  everything else. Extracted verbatim from the inline registration above so the Turbo Link
@@ -1072,53 +1139,10 @@ export async function gatewayV1Handler(c: Context, d: Deps, opts: GatewayV1Optio
   const audioEndpoint = opts.origin === 'link' ? null : audioEndpointFor(c.req.method, pathname)
   if (audioEndpoint && d.voice?.available()) return handleAudioRequest(c, d, audioEndpoint)
 
-  // GET /v1/models: synthesise the list from the local library (not just the loaded model),
-  // regardless of whether an engine is running — real key entries for OpenAI-style
-  // consumers. The `claude-<key>` alias (whose id passes Claude Code's
-  // discovery filter — it keeps only claude*/anthropic* ids — and which /v1/messages
-  // strips back to the real key before routing) is only added when gateway.autoSwap is
-  // on: picking a model from Claude Code's /model always requires a swap, so advertising
-  // it while auto-swap is off would let the user pick a model that silently never loads.
-  // A text classification model (Jev or Laya) is marked `kind: "jev"` / `kind: "laya"` with
-  // `task: "text-classification"` and gets no alias: it never chats, so Claude Code can't use it.
-  // A model the selected engine is not expected to run is left out, as the Models screen and the pickers leave it out
-  // (registry.ts unlistedForLoading), unless Settings shows every engine's models or the model is running (route()
-  // serves a running model before any check). Listed, with its alias, it was a pick the auto-swap refuses with a
-  // permanent 503: a .litertlm model under llama.cpp in Claude Code's /model failed every turn.
-  if (c.req.method === 'GET' && pathname === '/v1/models') {
-    const cfg = d.store.read()
-    const autoSwap = cfg.gateway.autoSwap
-    const unlisted = unlistedForLoading(cfg.showAllEngineModels, d.registry)
-    const running = d.modelRouter.loadedModelKeys()
-    const listed = d.scanner.list().models.filter((m) => running.has(m.key) || running.has(m.path) || !unlisted(m))
-    const data: Array<Record<string, unknown>> = listed.flatMap((m) => [
-      { id: m.key, object: 'model', owned_by: 'turbollm', ...textClassifierListing(m) },
-      ...(autoSwap && !isTextClassifier(m) ? [{ id: `claude-${m.key}`, object: 'model', display_name: `${m.name} — TurboLLM` }] : []),
-    ])
-    // Turbo Link (ADR-376 §1 decision 7): every model on every ONLINE linked host, under
-    // its qualified `<machine>/<model>` id — the exact id ModelRouter.resolveRemote routes
-    // on. Local ids above are untouched and stay bare; the qualifier is the only signal
-    // that a request is remote, so there is no migration and nothing is renamed.
-    //
-    // `RemoteCatalog.models()` is what makes "an offline link contributes nothing" true:
-    // it re-reads each link's LIVE status on every call, so a machine that dropped stops
-    // being advertised immediately rather than at the next poll. A listed-but-unusable
-    // model is worse than an absent one — the user picks it and every prompt 503s.
-    //
-    // Deliberately NOT gated on `autoSwap`: that gate exists because picking a local model
-    // from a harness's picker always costs a local swap. A remote model costs none — it
-    // runs on the other machine — so the user's local auto-swap preference has no bearing
-    // on whether it can be offered.
-    for (const row of d.remoteCatalog?.models() ?? []) {
-      data.push({
-        id: formatRemoteId(row.machine, row.model.key),
-        object: 'model',
-        owned_by: 'turbollm-link',
-        display_name: `${row.model.name} — ${row.machine}`,
-      })
-    }
-    return c.json({ object: 'list', data })
-  }
+  if (c.req.method === 'GET' && pathname === '/v1/models') return c.json({ object: 'list', data: listedModels(d) })
+  // GET /v1/models/{id}: one row of that list, as both SDKs' models.retrieve() asks for it. Sent on to the engine, it
+  // was a 404 for a listed id, and a 503 with nothing loaded.
+  if (c.req.method === 'GET' && pathname.startsWith(MODEL_PATH)) return oneModel(c, d, pathname.slice(MODEL_PATH.length))
 
   const isChat = c.req.method === 'POST' && pathname === '/v1/chat/completions'
   // Embeddings requests carry their own `model` field too, and an embedding model always

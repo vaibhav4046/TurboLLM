@@ -28,6 +28,9 @@ published version on npm has a matching `vX.Y.Z` tag in git.
   appears once.
 
 ### Fixed
+- API clients: `GET /v1/models/{id}` now returns that model, as the OpenAI and Anthropic SDKs expect; it was a 404. A
+  missing or wrong API key on `/v1/messages` gets an Anthropic-shaped error. A browser app on another origin can send the
+  headers the SDKs add, which the CORS preflight used to refuse (#490).
 - A `/v1` request with an invalid body now gets a 400 that says what is wrong. Before, some got a 500, which clients
   retry: an Anthropic request with no `messages`, or chat and embeddings bodies that are not JSON (#453).
 - **Report a bug** and **Send feedback** in Settings opened a page that does not exist. They now open TurboLLM's GitHub

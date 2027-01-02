@@ -179,3 +179,41 @@ test('GET /v1/models never lists a draft model: any engine, no engine, or every 
     assert.ok(!body.data.some((e) => e.id.includes('muse-assistant')))
   }
 })
+
+// ── GET /v1/models/{id} ─────────────────────────────────────────────────────────
+
+test('GET /v1/models/{id} answers every listed id with its own row, with no engine running', async () => {
+  const app = new Hono()
+  registerGateway(app, fakeDeps({ model: null }))
+  const { data } = (await (await app.request('/v1/models')).json()) as { data: Array<{ id: string }> }
+  assert.equal(data.length, LIBRARY.length * 2)
+  for (const row of data) {
+    const res = await app.request(`/v1/models/${encodeURIComponent(row.id)}`)
+    assert.equal(res.status, 200, row.id)
+    assert.deepEqual(await res.json(), row)
+  }
+})
+
+test('GET /v1/models/{id} for an id that is not listed is a 404 that names it, in the shape of the SDK that asks', async () => {
+  const app = new Hono()
+  registerGateway(app, fakeDeps({ model: null }))
+  const get = async (path: string, headers = {}) => {
+    const res = await app.request(path, { headers })
+    return [res.status, await res.json()]
+  }
+  assert.deepEqual(await get('/v1/models/gpt%204'), [404, {
+    error: { message: "The model 'gpt 4' does not exist.", type: 'invalid_request_error', param: 'model', code: 'model_not_found' },
+  }])
+  assert.deepEqual(await get('/v1/models/nope', { 'anthropic-version': '2023-06-01' }), [404, {
+    type: 'error', error: { type: 'not_found_error', message: "The model 'nope' does not exist." },
+  }])
+  // A stray % is not an escape.
+  assert.equal((await get('/v1/models/100%'))[0], 404)
+})
+
+test('GET /v1/models/{id} does not answer an alias that is not listed while auto-swap is off', async () => {
+  const app = new Hono()
+  registerGateway(app, fakeDeps({ model: null }, false))
+  assert.equal((await app.request(`/v1/models/${encodeURIComponent('claude-qwen3-8b|Q4|123')}`)).status, 404)
+  assert.equal((await app.request(`/v1/models/${encodeURIComponent('qwen3-8b|Q4|123')}`)).status, 200)
+})

@@ -85,12 +85,14 @@ async function assertAnswered(res: Response, route: Route, why: string): Promise
 }
 
 /** Refused with a plain JSON 401, a streaming request too: an SDK reads the status, and would not find it in a 200 stream.
- *  `code` is checked on the OpenAI routes only: Anthropic's error shape, which /v1/messages gives its other errors, has none. */
+ *  /v1/messages refuses in Anthropic's error shape, as it gives its other errors: its SDK reads the error's `type`. */
 async function assertRefused(res: Response, route: Route, why: string): Promise<void> {
   assert.equal(res.status, 401, why)
   assert.match(res.headers.get('content-type') ?? '', /^application\/json/, why)
-  const { error } = (await res.json()) as { error: { code?: string; message: string } }
-  if (!route.path.startsWith('/v1/messages')) assert.equal(error.code, 'unauthorized', why)
+  const { type, error } = (await res.json()) as { type?: string; error: { type?: string; code?: string; message: string } }
+  const anthropic = route.path.startsWith('/v1/messages')
+  assert.deepEqual([type, error.type], anthropic ? ['error', 'authentication_error'] : [undefined, undefined], why)
+  assert.equal(error.code, 'unauthorized', why)
   assert.match(error.message, /API key/, why)
 }
 

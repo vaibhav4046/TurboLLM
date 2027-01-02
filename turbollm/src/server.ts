@@ -55,15 +55,11 @@ export function createApp(d: Deps): Hono {
 
   // /v1/* (OpenAI/Anthropic-compatible gateway) stays fully permissive — arbitrary
   // client software (Claude Code, other CLIs/tools) needs to reach it cross-origin,
-  // and it carries no browser-fingerprinting surface the way /api/* does.
-  app.use(
-    '/v1/*',
-    cors({
-      origin: '*',
-      allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-      allowHeaders: ['Content-Type', 'Authorization', 'x-api-key', 'X-TurboLLM-Auth'],
-    }),
-  )
+  // and it carries no browser-fingerprinting surface the way /api/* does. No `allowHeaders`, so a
+  // preflight allows whatever it asks for: the OpenAI and Anthropic SDKs send a dozen headers of
+  // their own (x-stainless-*, anthropic-version) that change between versions, and a fixed list
+  // blocked both of them in a page. None of them is a credential: lanAuth still asks for the key.
+  app.use('/v1/*', cors({ origin: '*', allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'] }))
   // /api/v1/sysinfo alone answers one other origin (ADR-216 open question, resolved): wildcard
   // CORS on /api/* let ANY website silently read a loopback user's GPU/CPU/RAM via
   // unauthenticated /api/v1/sysinfo while the daemon runs — a fingerprinting surface, not just

@@ -136,3 +136,14 @@ test('remote models are advertised even when local auto-swap is off', async () =
   assert.equal(list.includes('claude-qwen3-8b|Q4|123'), false)
   assert.ok(list.includes('workstation/Qwen3-35B'))
 })
+
+test('GET /v1/models/{id} finds a linked machine\'s model, its slash escaped or not', async () => {
+  const cat = await catalogFor([link({})], { 'http://ws.local': [remoteModel({})] })
+  const app = new Hono()
+  registerGateway(app, fakeDeps(cat))
+  for (const path of ['/v1/models/workstation%2FQwen3-35B', '/v1/models/workstation/Qwen3-35B']) {
+    const res = await app.request(path)
+    assert.equal(res.status, 200, path)
+    assert.equal(((await res.json()) as { id: string }).id, 'workstation/Qwen3-35B')
+  }
+})

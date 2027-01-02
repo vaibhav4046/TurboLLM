@@ -751,11 +751,18 @@ const extRequestId = requestIdMiddleware({ generator: () => makeRequestId() })
  *  reads as type 'internal' with no request id, while a same-machine caller got extAuth's 'auth'.
  *  hono/request-id is mounted on /api/ext/v1 after lanAuth, so it is run here first: a caller's
  *  own valid X-Request-Id names the refusal and comes back in the header, as it does for a
- *  same-machine caller refused by extAuth; otherwise the id is a fresh req_ one. */
+ *  same-machine caller refused by extAuth; otherwise the id is a fresh req_ one.
+ *
+ *  /v1/messages answers in Anthropic's envelope, as the gateway gives its other errors there: the SDK reads the
+ *  error's `type`, and had none to read. `code` stays for a client that already reads it. */
 async function lanRefusal(c: Context, status: 401 | 403, code: 'unauthorized' | 'forbidden', message: string): Promise<Response> {
   if (isExtApi(c)) {
     await extRequestId(c, async () => {})
     return extError(c, 'auth', code, message, { status })
+  }
+  if (c.req.path === '/v1/messages' || c.req.path.startsWith('/v1/messages/')) {
+    const type = status === 401 ? 'authentication_error' : 'permission_error'
+    return c.json({ type: 'error', error: { type, code, message } }, status)
   }
   return c.json({ error: { code, message } }, status)
 }
