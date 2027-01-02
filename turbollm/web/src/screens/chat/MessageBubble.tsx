@@ -761,6 +761,7 @@ function EditTextarea({
     <textarea
       ref={ref}
       autoFocus
+      aria-label="Edit message"
       className={`w-full resize-none overflow-y-auto rounded-[var(--radius-lg)] border border-accent bg-panel text-[15px] text-ink outline-none ${className}`}
       rows={minRows}
       value={value}

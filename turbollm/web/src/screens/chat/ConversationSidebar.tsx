@@ -135,6 +135,7 @@ function CodeSessionItem({
         {rename.editing ? (
           <input
             autoFocus
+            aria-label="Session name"
             className="min-w-0 flex-1 bg-transparent text-[13px] font-medium text-ink outline-none"
             value={rename.draft}
             onChange={(e) => rename.setDraft(e.target.value)}
@@ -625,6 +626,7 @@ export const ConversationSidebar = memo(function ConversationSidebar({
           <FolderIcon size={13} className="shrink-0 text-faint" />
           <input
             autoFocus
+            aria-label="Folder name"
             className="w-full bg-transparent text-[13px] font-medium text-ink outline-none placeholder:text-faint"
             value={newFolderName}
             placeholder="Folder name…"
@@ -891,6 +893,7 @@ function FolderSection({
             <FolderIcon size={13} className="shrink-0 text-faint" />
             <input
               autoFocus
+              aria-label="Folder name"
               className="w-full bg-transparent text-[12px] font-semibold text-ink outline-none"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
@@ -1006,6 +1009,7 @@ function ConvItem({
       {editing ? (
         <input
           autoFocus
+          aria-label="Chat name"
           className="w-full bg-transparent text-[13px] font-medium text-ink outline-none"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}

@@ -904,6 +904,7 @@ export function CodeSessionScreen({ embedded, sessionIdOverride }: { embedded?: 
               {rename.editing ? (
                 <input
                   autoFocus
+                  aria-label="Session name"
                   className="min-w-[80px] flex-1 bg-transparent text-[13px] font-medium text-ink outline-none"
                   value={rename.draft}
                   onChange={(e) => rename.setDraft(e.target.value)}

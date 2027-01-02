@@ -24,6 +24,6 @@ describe('MessageBubble — edit draft', () => {
     fireEvent.click(screen.getByText('Cancel'))
     // ChatScreen's composer ArrowUp handler: setEditingId(lastUser.id) — it never calls beginEdit.
     act(() => setEditingId('u1'))
-    expect(screen.getByRole('textbox')).toHaveValue('original question')
+    expect(screen.getByRole('textbox', { name: 'Edit message' })).toHaveValue('original question')
   })
 })

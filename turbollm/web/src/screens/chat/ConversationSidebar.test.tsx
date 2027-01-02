@@ -116,6 +116,17 @@ describe('ConversationSidebar — folder files', () => {
     await user.click(screen.getByTitle('Folder actions'))
   }
 
+  // Each box replaces the name it changes, so nothing else on screen says what it is for.
+  it('names the boxes that rename a folder and a chat', async () => {
+    chatData.conversations = [{ ...chatIn('loose', ''), folderId: null }]
+    const user = userEvent.setup()
+    await openFolderMenu(user)
+    await user.click(await screen.findByRole('menuitem', { name: 'Rename' }))
+    expect(await screen.findByRole('textbox', { name: 'Folder name' })).toHaveValue('Q3 plan')
+    await user.dblClick(screen.getByText('Chat loose'))
+    expect(await screen.findByRole('textbox', { name: 'Chat name' })).toHaveValue('Chat loose')
+  })
+
   async function openDeleteDialog() {
     const user = userEvent.setup()
     await openFolderMenu(user)
@@ -202,6 +213,13 @@ describe('ConversationSidebar — background-running Code sessions (ADR-256)', (
     // The running one gets a distinct "Running" label; the idle one keeps the plain status label.
     expect(await screen.findByText(/Running/)).toBeInTheDocument()
     expect(screen.getByText(/Needs review/)).toBeInTheDocument()
+  })
+
+  it('names the box that renames a session', async () => {
+    const user = userEvent.setup()
+    renderSidebar()
+    await user.dblClick(await screen.findByText('Fix the flaky test'))
+    expect(await screen.findByRole('textbox', { name: 'Session name' })).toHaveValue('Fix the flaky test')
   })
 
   it('keeps the plain status label on a session that is not live, even though it shares the running one\'s DB status', async () => {
