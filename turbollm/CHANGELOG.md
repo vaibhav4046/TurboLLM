@@ -28,6 +28,9 @@ published version on npm has a matching `vX.Y.Z` tag in git.
   appears once.
 
 ### Fixed
+- Android: importing a part of a split GGUF no longer overwrites another model's part with the same name. With the phone
+  in Arabic, Persian, Bengali and some other languages, a complete split model is no longer reported as missing its
+  parts.
 - A `/v1` request with an invalid body now gets a 400 that says what is wrong. Before, some got a 500, which clients
   retry: an Anthropic request with no `messages`, or chat and embeddings bodies that are not JSON (#453).
 - **Report a bug** and **Send feedback** in Settings opened a page that does not exist. They now open TurboLLM's GitHub

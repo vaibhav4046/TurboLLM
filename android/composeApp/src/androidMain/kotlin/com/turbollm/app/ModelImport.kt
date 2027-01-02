@@ -34,12 +34,12 @@ private const val TAG = "TurboLLM"
  *    (a non-Hugging Face Import from URL once the user makes this folder the primary one) keeps its partial file as
  *    `<name>.part` at the top level, which may be live or paused when a sweep runs and must never be swept.
  *  - Free space is checked first; a name already in use by a different file gets a numbered suffix, never overwritten.
+ *    A split GGUF part cannot be renamed, so it is refused then (ImportNames.kt).
  *  - A partial wake lock is held for the copy, and EngineService counts a running import as busy, so leaving the app
  *    neither freezes the copy nor stops the service under it.
  *  - Every failure is caught and reported; none can take the app down. */
 object ModelImport {
     private val MODEL_FILE = Regex("""\.(gguf|litertlm)$""", RegexOption.IGNORE_CASE)
-    private val SPLIT_PART = Regex("""^(.*)-(\d{5})-of-(\d{5})\.gguf$""", RegexOption.IGNORE_CASE)
     /** Not `.part`: that is the daemon's download suffix, in the same folder (see the class comment). */
     private const val IMPORT_PART = ".import-part"
     private val running = AtomicBoolean(false)
@@ -116,7 +116,11 @@ object ModelImport {
                             problems += "$name needs ${gb(size)}, only ${gb(free)} free"
                             continue
                         }
-                        val target = freeName(dest, name)
+                        val target = importTarget(dest, name)
+                        if (target == null) {
+                            problems += "$name is already there: delete that model first to import it again"
+                            continue
+                        }
                         main.post { status.text = "${i + 1} of ${uris.size}: $name"; bar.progress = 0 }
                         part = File(dest, "${target.name}$IMPORT_PART")
                         copyStream(app, uri, part, size, cancelled) { p -> main.post { bar.progress = p } }
@@ -179,35 +183,6 @@ object ModelImport {
                 }
                 if (size > 0 && copied != size) throw IllegalStateException("copied $copied of $size bytes")
             }
-        }
-    }
-
-    /** `name`, or `name-2.ext`, `name-3.ext`… when a different file already has it. A split GGUF part keeps its name,
-     *  because llama.cpp finds the other parts by it. */
-    private fun freeName(dir: File, name: String): File {
-        val first = File(dir, name)
-        if (!first.exists() || SPLIT_PART.matches(name)) return first
-        val dot = name.lastIndexOf('.')
-        val stem = name.substring(0, dot)
-        val ext = name.substring(dot)
-        var n = 2
-        while (true) {
-            val candidate = File(dir, "$stem-$n$ext")
-            if (!candidate.exists()) return candidate
-            n++
-        }
-    }
-
-    /** A split GGUF (`name-00001-of-00003.gguf`) loads only with every part present. */
-    private fun missingSplitParts(dir: File, imported: List<String>): List<String> {
-        val sets = imported.mapNotNull { SPLIT_PART.matchEntire(it) }.associate { m ->
-            m.groupValues[1] to m.groupValues[3].toInt()
-        }
-        return sets.mapNotNull { (stem, total) ->
-            val missing = (1..total).filter { !File(dir, "$stem-%05d-of-%05d.gguf".format(it, total)).exists() }
-            if (missing.isEmpty()) null
-            else "$stem is split into $total parts and part${if (missing.size == 1) "" else "s"} " +
-                "${missing.joinToString(", ")} ${if (missing.size == 1) "is" else "are"} missing: import all of them"
         }
     }
 
