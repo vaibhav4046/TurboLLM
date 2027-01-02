@@ -28,6 +28,8 @@ published version on npm has a matching `vX.Y.Z` tag in git.
   appears once.
 
 ### Fixed
+- The notice that a new version is available no longer covers Stop and Send in the chat. It now opens over the sidebar,
+  beside the version number (#484).
 - A `/v1` request with an invalid body now gets a 400 that says what is wrong. Before, some got a 500, which clients
   retry: an Anthropic request with no `messages`, or chat and embeddings bodies that are not JSON (#453).
 - **Report a bug** and **Send feedback** in Settings opened a page that does not exist. They now open TurboLLM's GitHub

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { renderHook } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, renderHook, screen } from '@testing-library/react'
 import type { AppUpdate } from '../lib/types'
 
 // useAppUpdateState decides whether the rail pill and the Settings block show at all. Its
@@ -19,7 +20,8 @@ vi.mock('../lib/queries', async (importOriginal) => {
   }
 })
 
-import { useAppUpdateState } from './AppUpdateControl'
+import { AppUpdateRailSlot, useAppUpdateState } from './AppUpdateControl'
+import { Toaster } from './ui/sonner'
 
 const update = (over: Partial<AppUpdate>): AppUpdate => ({
   installed: '1.0.0',
@@ -48,5 +50,22 @@ describe('useAppUpdateState', () => {
     state.os = 'linux/x64'
     state.update = update({ hasUpdate: false, method: 'npm_global' })
     expect(visible()).toBe(false)
+  })
+})
+
+describe('the "new version is available" notice', () => {
+  // At the bottom right it lay over Stop and Send for 12 s after each page load, and a click on Stop reached the notice.
+  it('appears on the side away from the composer\'s Stop and Send', async () => {
+    state.os = 'linux/x64'
+    state.update = update({ method: 'npm_global' })
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AppUpdateRailSlot version="v1.0.0" />
+        <Toaster />
+      </QueryClientProvider>,
+    )
+    const notice = (await screen.findByText('TurboLLM v1.1.0 is available')).closest('[data-sonner-toast]')
+    expect(notice).toHaveAttribute('data-x-position', 'left')
+    expect(notice).toHaveAttribute('data-y-position', 'bottom')
   })
 })

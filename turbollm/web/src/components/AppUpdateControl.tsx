@@ -200,6 +200,9 @@ function useUpdateToast(onOpen: () => void) {
       action: { label: 'Update', onClick: onOpen },
       cancel: { label: 'Later', onClick: () => dismissRef.current.mutate(latest) },
       duration: 12_000,
+      // Not where the other toasts are: in a laptop-size window that is over the composer's Stop and Send. On this side
+      // it is over the sidebar, next to the version pill, and on a phone it sits where the others do.
+      position: 'bottom-left',
     })
     // `onOpen` is a fresh closure each render and would re-run this effect forever if
     // depended on; the version is the real identity of "should we toast".
